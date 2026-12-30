@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Launcher for chirp_ble.py: keeps ble-serial in a private venv (no system-wide installs).
+set -euo pipefail
+
+# Find the directory this script really lives in, following symlinks.
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+    DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+    SOURCE="$(readlink "$SOURCE")"
+    case "$SOURCE" in
+        /*) ;;
+        *) SOURCE="$DIR/$SOURCE" ;;
+    esac
+done
+DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+
+VENV="$HOME/.chirp-ble/venv"
+
+# The import check also catches a half-finished install or a venv broken by a Python upgrade.
+if ! "$VENV/bin/python" -c 'import ble_serial, bleak' >/dev/null 2>&1; then
+    PYTHON="${CHIRP_BLE_PYTHON:-/opt/homebrew/bin/python3}"
+    [ -x "$PYTHON" ] || PYTHON="$(command -v "$PYTHON" || command -v python3 || true)"
+    if [ -z "$PYTHON" ]; then
+        echo "chirp-ble: python3 not found. Install it with: brew install python" >&2
+        exit 1
+    fi
+    echo "chirp-ble: first-time setup, installing ble-serial into $VENV ..." >&2
+    rm -rf "$VENV"
+    "$PYTHON" -m venv "$VENV"
+    "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check 'ble-serial>=3,<4'
+fi
+
+exec "$VENV/bin/python" "$DIR/chirp_ble.py" "$@"
